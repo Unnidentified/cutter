@@ -9,19 +9,66 @@
       <use href="#burst" />
     </clipPath>
 
+    <!-- Fine film grain + chromatic colour noise filter -->
+    <filter id="spider-grain" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <!-- High-frequency colour noise -->
+      <feTurbulence
+        type="fractalNoise"
+        baseFrequency="0.78"
+        numOctaves="3"
+        seed="17"
+        result="colorNoise"
+      />
+      <!-- Boost RGB saturation and contrast for visible chroma speckles -->
+      <feColorMatrix
+        in="colorNoise"
+        type="matrix"
+        values="
+          2.1 -0.6 -0.6  0   0.05
+         -0.6  2.1 -0.6  0   0.05
+         -0.6 -0.6  2.1  0   0.05
+          0    0    0    0.34 0"
+        result="chromaSpecks"
+      />
+      <!-- Coarser analog grain layer -->
+      <feTurbulence
+        type="turbulence"
+        baseFrequency="0.38"
+        numOctaves="2"
+        seed="42"
+        result="coarseNoise"
+      />
+      <feColorMatrix
+        in="coarseNoise"
+        type="matrix"
+        values="
+          0.33 0.33 0.33 0 -0.18
+          0.33 0.33 0.33 0 -0.18
+          0.33 0.33 0.33 0 -0.18
+          0    0    0    0.28 0"
+        result="lumaGrain"
+      />
+      <!-- Restrict both noise layers strictly to the logo silhouette -->
+      <feComposite in="chromaSpecks" in2="SourceAlpha" operator="in" result="clippedChroma" />
+      <feComposite in="lumaGrain" in2="SourceAlpha" operator="in" result="clippedLuma" />
+      <!-- Blend colour noise then luma grain onto the artwork -->
+      <feBlend in="SourceGraphic" in2="clippedChroma" mode="hard-light" result="withChroma" />
+      <feBlend in="withChroma" in2="clippedLuma" mode="multiply" />
+    </filter>
+
     <!-- Interior white + origami shadow facets -->
     <g id="burst-fill">
       <use href="#burst" transform="translate(5, 6)" fill="#000000" />
       <use href="#burst" fill="#FFFFFF" />
       <g clip-path="url(#burst-clip)">
-        <polygon points="162,154 146,44 176,108" fill="#F0F0F0" />
-        <polygon points="162,154 252,36 206,118" fill="#E8E8E8" />
-        <polygon points="162,154 288,106 218,154" fill="#DFDFDF" />
-        <polygon points="162,154 278,200 204,186" fill="#D4D4D4" />
-        <polygon points="162,154 236,262 172,202" fill="#CECECE" />
-        <polygon points="162,154 142,276 134,198" fill="#DCDCDC" />
-        <polygon points="162,154 72,244 112,178" fill="#E6E6E6" />
-        <polygon points="162,154 48,162 114,138" fill="#F2F2F2" />
+        <polygon points="162,154 146,44 176,108" fill="#EDEDED" />
+        <polygon points="162,154 252,36 206,118" fill="#E3E3E3" />
+        <polygon points="162,154 288,106 218,154" fill="#D8D8D8" />
+        <polygon points="162,154 278,200 204,186" fill="#CCCCCC" />
+        <polygon points="162,154 236,262 172,202" fill="#C4C4C4" />
+        <polygon points="162,154 142,276 134,198" fill="#D6D6D6" />
+        <polygon points="162,154 72,244 112,178" fill="#E2E2E2" />
+        <polygon points="162,154 48,162 114,138" fill="#EFEFEF" />
       </g>
     </g>
 
@@ -45,63 +92,82 @@
     </clipPath>
   </defs>
 
-  <!-- Subtle hard cast shadow -->
-  <use href="#burst" transform="translate(14, 16)" fill="#000000" opacity="0.16" />
+  <g filter="url(#spider-grain)">
+    <!-- Subtle hard cast shadow -->
+    <use href="#burst" transform="translate(14, 16)" fill="#000000" opacity="0.18" />
 
-  <!-- Spider-Verse chromatic aberration ghosts (sharp RGB split) -->
-  <use
-    href="#burst"
-    transform="translate(-8, -3)"
-    fill="#00F0FF"
-    stroke="#00F0FF"
-    stroke-width="12"
-    stroke-linejoin="miter"
-    stroke-miterlimit="24"
-    opacity="0.82"
-  />
-  <use
-    href="#burst"
-    transform="translate(9, 4)"
-    fill="#FF1E56"
-    stroke="#FF1E56"
-    stroke-width="12"
-    stroke-linejoin="miter"
-    stroke-miterlimit="24"
-    opacity="0.82"
-  />
+    <!-- Spider-Verse chromatic aberration ghosts (RGB + secondary yellow fringe) -->
+    <use
+      href="#burst"
+      transform="translate(-10, -4)"
+      fill="#00F0FF"
+      stroke="#00F0FF"
+      stroke-width="12"
+      stroke-linejoin="miter"
+      stroke-miterlimit="24"
+      opacity="0.86"
+    />
+    <use
+      href="#burst"
+      transform="translate(11, 5)"
+      fill="#FF1E56"
+      stroke="#FF1E56"
+      stroke-width="12"
+      stroke-linejoin="miter"
+      stroke-miterlimit="24"
+      opacity="0.86"
+    />
+    <use
+      href="#burst"
+      transform="translate(-4, 6)"
+      fill="none"
+      stroke="#FFE600"
+      stroke-width="5"
+      stroke-linejoin="miter"
+      stroke-miterlimit="24"
+      opacity="0.55"
+    />
 
-  <!-- Main burst (outside glitch tear bands) -->
-  <g mask="url(#main-mask)">
-    <use href="#burst-fill" />
-    <use href="#burst" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
+    <!-- Main burst (outside glitch tear bands) -->
+    <g mask="url(#main-mask)">
+      <use href="#burst-fill" />
+      <use href="#burst" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
+    </g>
+
+    <!-- Torn & shifted horizontal glitch slices with chromatic fringes -->
+    <g clip-path="url(#slice-1)">
+      <use href="#burst" transform="translate(20, 0)" fill="#FF1E56" stroke="#FF1E56" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.88" />
+      <use href="#burst" transform="translate(5, 0)" fill="#00F0FF" stroke="#00F0FF" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.88" />
+      <use href="#burst-fill" transform="translate(13, 0)" />
+      <use href="#burst" transform="translate(13, 0)" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
+    </g>
+
+    <g clip-path="url(#slice-2)">
+      <use href="#burst" transform="translate(-19, 0)" fill="#00F0FF" stroke="#00F0FF" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.88" />
+      <use href="#burst" transform="translate(-4, 0)" fill="#FF1E56" stroke="#FF1E56" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.88" />
+      <use href="#burst-fill" transform="translate(-12, 0)" />
+      <use href="#burst" transform="translate(-12, 0)" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
+    </g>
+
+    <g clip-path="url(#slice-3)">
+      <use href="#burst" transform="translate(15, 0)" fill="#FF1E56" stroke="#FF1E56" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.85" />
+      <use href="#burst" transform="translate(4, 0)" fill="#FFE600" stroke="#FFE600" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.65" />
+      <use href="#burst-fill" transform="translate(9, 0)" />
+      <use href="#burst" transform="translate(9, 0)" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
+    </g>
+
+    <!-- Crisp Spider-Verse micro-glitch shards & chroma noise specks -->
+    <rect x="272" y="92" width="28" height="5" fill="#00F0FF" />
+    <rect x="284" y="99" width="18" height="4" fill="#000000" />
+    <rect x="24" y="166" width="26" height="5" fill="#FF1E56" />
+    <rect x="38" y="173" width="16" height="3" fill="#00F0FF" />
+    <rect x="226" y="220" width="22" height="4" fill="#FF1E56" />
+    <rect x="86" y="64" width="18" height="4" fill="#00F0FF" />
+    <rect x="196" y="42" width="10" height="3" fill="#FFE600" />
+    <rect x="64" y="122" width="9" height="3" fill="#FF1E56" />
+    <rect x="248" y="182" width="12" height="3" fill="#00F0FF" />
+    <rect x="108" y="256" width="11" height="3" fill="#FFE600" />
+    <rect x="150" y="76" width="8" height="2" fill="#00F0FF" opacity="0.85" />
+    <rect x="172" y="192" width="10" height="2" fill="#FF1E56" opacity="0.85" />
   </g>
-
-  <!-- Torn & shifted horizontal glitch slices with chromatic fringes -->
-  <g clip-path="url(#slice-1)">
-    <use href="#burst" transform="translate(18, 0)" fill="#FF1E56" stroke="#FF1E56" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.85" />
-    <use href="#burst" transform="translate(6, 0)" fill="#00F0FF" stroke="#00F0FF" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.85" />
-    <use href="#burst-fill" transform="translate(12, 0)" />
-    <use href="#burst" transform="translate(12, 0)" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
-  </g>
-
-  <g clip-path="url(#slice-2)">
-    <use href="#burst" transform="translate(-17, 0)" fill="#00F0FF" stroke="#00F0FF" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.85" />
-    <use href="#burst" transform="translate(-5, 0)" fill="#FF1E56" stroke="#FF1E56" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.85" />
-    <use href="#burst-fill" transform="translate(-11, 0)" />
-    <use href="#burst" transform="translate(-11, 0)" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
-  </g>
-
-  <g clip-path="url(#slice-3)">
-    <use href="#burst" transform="translate(13, 0)" fill="#FF1E56" stroke="#FF1E56" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="24" opacity="0.8" />
-    <use href="#burst-fill" transform="translate(8, 0)" />
-    <use href="#burst" transform="translate(8, 0)" fill="none" stroke="#000000" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="24" />
-  </g>
-
-  <!-- Crisp Spider-Verse micro-glitch shards -->
-  <rect x="272" y="92" width="28" height="5" fill="#00F0FF" />
-  <rect x="284" y="99" width="18" height="4" fill="#000000" />
-  <rect x="24" y="166" width="26" height="5" fill="#FF1E56" />
-  <rect x="38" y="173" width="16" height="3" fill="#00F0FF" />
-  <rect x="226" y="220" width="22" height="4" fill="#FF1E56" />
-  <rect x="86" y="64" width="18" height="4" fill="#00F0FF" />
 </svg>
