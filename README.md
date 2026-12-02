@@ -1,12 +1,9 @@
-<p align="center">
-  <img src="assets/logo.svg" alt="cutter logo" width="110" />
-</p>
+<h1 align="left">
+  <img src="assets/logo.svg" alt="cutter logo" width="88" align="absmiddle" />
+  &nbsp;cutter
+</h1>
 
-<h1 align="center">cutter</h1>
-
-<p align="center">
-  Cut clips from remote or local videos without downloading the full file — with styled subtitles (including Blu-ray PGS OCR) and Apple Silicon UVR voice isolation.
-</p>
+Cut clips from remote or local videos without downloading the full file — with styled subtitles (including Blu-ray PGS OCR) and Apple Silicon UVR voice isolation.
 
 ---
 
