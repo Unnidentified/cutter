@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import struct
 
-from cutter.pgs import decode_rle, parse_pgs, ycbcr_to_rgba
+from cutter.pgs import clean_ocr_text, decode_rle, parse_pgs, ycbcr_to_rgba
 
 RED = (255, 0, 0, 255)
 
@@ -60,3 +60,31 @@ def test_parse_pgs_drops_events_outside_clip():
         + _segment(0x16, bytes(10) + bytes([0]), 22.0)
     )
     assert parse_pgs(stream, duration=10.0) == []
+
+
+def test_parse_pgs_combines_multi_object_composition():
+    pds = bytes([0, 0, 1, 255, 128, 128, 255, 2, 76, 255, 84, 255])
+    rle1 = bytes([0x00, 0x82, 0x01, 0x00, 0x00])
+    rle2 = bytes([0x00, 0x82, 0x02, 0x00, 0x00])
+    ods1 = struct.pack(">HBB", 1, 0, 0xC0) + (len(rle1) + 4).to_bytes(3, "big") + struct.pack(">HH", 2, 1) + rle1
+    ods2 = struct.pack(">HBB", 2, 0, 0xC0) + (len(rle2) + 4).to_bytes(3, "big") + struct.pack(">HH", 2, 1) + rle2
+    # Object 2 is above object 1 (y=100 vs y=900)
+    pcs = bytes(10) + bytes([2]) + struct.pack(">HBBHH", 1, 0, 0, 100, 900) + struct.pack(">HBBHH", 2, 1, 0, 100, 100)
+    stream = (
+        _segment(0x16, pcs, 1.0)
+        + _segment(0x14, pds, 1.0)
+        + _segment(0x15, ods1, 1.0)
+        + _segment(0x15, ods2, 1.0)
+        + _segment(0x16, bytes(10) + bytes([0]), 3.0)
+    )
+    events = parse_pgs(stream, duration=10.0)
+    assert len(events) == 1
+    img = events[0].image
+    # Two 1px objects separated by a 16px vertical gap -> height 18, top row is obj 2 (red-ish), bottom row is obj 1 (white)
+    assert img.height == 18
+    assert img.getpixel((0, 0)) != (255, 255, 255, 255)
+    assert img.getpixel((0, 17)) == (255, 255, 255, 255)
+
+
+def test_clean_ocr_text_fixes_pipes_and_spaces():
+    assert clean_ocr_text("  | think |'m   ready.\n\n| won't  go. ") == "I think I'm ready.\nI won't go."

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import struct
 import subprocess
 from dataclasses import dataclass
@@ -21,12 +22,25 @@ _PCS = 0x16  # presentation composition
 _PDS = 0x14  # palette definition
 _ODS = 0x15  # object definition (the RLE bitmap)
 
+_PIPE_I = re.compile(r"(?<!\w)\|(?=(?!\w)|['’])")
+
 
 @dataclass
 class PgsEvent:
     start: float
     end: float
     image: Image.Image
+
+
+def clean_ocr_text(text: str) -> str:
+    """Fix common PGS OCR artifacts (e.g. ``|`` read instead of ``I``) and tidy whitespace."""
+    cleaned_lines: list[str] = []
+    for raw_line in text.splitlines():
+        line = _PIPE_I.sub("I", raw_line)
+        line = re.sub(r"[ \t]+", " ", line).strip()
+        if line:
+            cleaned_lines.append(line)
+    return "\n".join(cleaned_lines)
 
 
 def ycbcr_to_rgba(y: int, cr: int, cb: int, a: int) -> tuple[int, int, int, int]:
@@ -83,14 +97,58 @@ def decode_rle(
     return img
 
 
+def _parse_pcs_positions(payload: bytes) -> dict[int, tuple[int, int]]:
+    """Extract ``{object_id: (x, y)}`` from a PCS payload."""
+    positions: dict[int, tuple[int, int]] = {}
+    num_objs = payload[10]
+    off = 11
+    for _ in range(num_objs):
+        if off + 8 > len(payload):
+            break
+        oid, _wid, cropped, x, y = struct.unpack(">HBBHH", payload[off:off + 8])
+        positions[oid] = (x, y)
+        off += 16 if (cropped & 0x80) else 8
+    return positions
+
+
+def _combine_objects(
+    objects: dict[int, Image.Image], positions: dict[int, tuple[int, int]]
+) -> Image.Image:
+    """Stack multiple PGS objects top-to-bottom into one bitmap for OCR."""
+    ordered = sorted(
+        objects.items(),
+        key=lambda item: (positions.get(item[0], (0, item[0]))[1], positions.get(item[0], (0, item[0]))[0]),
+    )
+    imgs = [img for _, img in ordered]
+    if len(imgs) == 1:
+        return imgs[0]
+    gap = 16
+    width = max(img.width for img in imgs)
+    height = sum(img.height for img in imgs) + gap * (len(imgs) - 1)
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    y = 0
+    for img in imgs:
+        canvas.paste(img, ((width - img.width) // 2, y), img)
+        y += img.height + gap
+    return canvas
+
+
 def parse_pgs(data: bytes, duration: float) -> list[PgsEvent]:
     """Walk the segment stream of a ``.sup`` file and return timed subtitle bitmaps."""
     pos, n = 0, len(data)
     palette: dict[int, tuple[int, int, int, int]] = {}
     ods_buf: dict[int, bytearray] = {}
     ods_dims: dict[int, tuple[int, int]] = {}
-    active: list | None = None  # [start, image]
+    # active: [start_pts, positions_by_oid, images_by_oid]
+    active: list | None = None
     events: list[PgsEvent] = []
+
+    def flush(end_pts: float) -> None:
+        nonlocal active
+        if active is not None and active[2]:
+            combined = _combine_objects(active[2], active[1])
+            events.append(PgsEvent(active[0], min(end_pts, duration), combined))
+        active = None
 
     while pos + 13 <= n:
         if data[pos:pos + 2] != b"PG":
@@ -104,11 +162,11 @@ def parse_pgs(data: bytes, duration: float) -> list[PgsEvent]:
 
         if seg_type == _PCS and len(payload) >= 11:
             if payload[10] == 0:  # no objects: the current subtitle is cleared
-                if active is not None and active[1] is not None:
-                    events.append(PgsEvent(active[0], min(pts, duration), active[1]))
-                active = None
+                flush(pts)
             else:
-                active = [pts, None]
+                if active is not None and active[2]:
+                    flush(pts)
+                active = [pts, _parse_pcs_positions(payload), {}]
         elif seg_type == _PDS and len(payload) >= 2:
             for k in range(2, len(payload) - 4, 5):
                 entry, y, cr, cb, a = payload[k:k + 5]
@@ -124,11 +182,9 @@ def parse_pgs(data: bytes, duration: float) -> list[PgsEvent]:
                 ods_buf.setdefault(oid, bytearray()).extend(payload[4:])
             if (seq & 0x40) and oid in ods_dims and active is not None:
                 w, h = ods_dims[oid]
-                active[1] = decode_rle(bytes(ods_buf[oid]), w, h, palette)
+                active[2][oid] = decode_rle(bytes(ods_buf[oid]), w, h, palette)
 
-    if active is not None and active[1] is not None:
-        events.append(PgsEvent(active[0], duration, active[1]))
-
+    flush(duration)
     return [e for e in events if e.end > 0 and e.start < duration]
 
 
@@ -173,7 +229,7 @@ def ocr_events(
 
     cues = []
     for event, path in zip(events, paths):
-        text = texts.get(str(path), "").strip()
+        text = clean_ocr_text(texts.get(str(path), ""))
         if text:
             cues.append(Cue(max(0.0, event.start), event.end, text))
     return cues
