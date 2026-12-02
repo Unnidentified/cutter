@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cutter"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cut a clip from a remote or local video, burn in styled subtitles (OCR'd from PGS) and optionally isolate the voice with UVR."
 readme = "README.md"
 requires-python = ">=3.10"

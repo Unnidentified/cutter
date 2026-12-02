@@ -1,54 +1,57 @@
-# cutter
+<p align="center">
+  <img src="assets/logo.svg" alt="cutter logo" width="110" />
+</p>
 
-Cut a clip from a remote or local video without downloading the whole file, burn in styled subtitles (from `.srt` or OCR'd directly from embedded Blu-ray PGS bitmaps), and optionally isolate dialogue/vocals with UVR on Apple Silicon.
+<h1 align="center">cutter</h1>
 
-## Features
+<p align="center">
+  Cut clips from remote or local videos without downloading the full file — with styled subtitles (including Blu-ray PGS OCR) and Apple Silicon UVR voice isolation.
+</p>
 
-- **Remote range-request cutting** via `ffmpeg` (`-ss` before `-i`), avoiding full-file downloads.
-- **Subtitle support**:
-  - External `.srt` files (re-based to the clip timeline, HTML/ASS tags stripped).
-  - Embedded text subtitles (`subrip` / `ass`).
-  - Embedded Blu-ray **PGS** (`hdmv_pgs_subtitle`) bitmaps decoded in Python and OCR'd via Apple's `Vision` framework (`swift/vision_ocr.swift`).
-- **Crisp subtitle burn-in**: 3× supersampled `NimbusMono-Regular` text downscaled with Lanczos onto a tight, square, semi-transparent dark-grey box.
-- **Voice isolation (UVR)** via `audio-separator`:
-  - `BS-RoFormer` (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`) on Apple Silicon MPS GPU.
-  - `MDX-Net Voc FT` (`UVR-MDX-NET-Voc_FT.onnx`) on Apple CoreML.
-- **Live terminal UI**: per-stage `rich` progress bars with status icons, elapsed/ETA, and stage details (`2.6x realtime`, `OCR 4/9`, `chunk 7/17`).
+---
 
 ## Install
 
 Requires `uv`, `ffmpeg`, and Xcode Command Line Tools (`swiftc` for PGS OCR):
 
 ```bash
+git clone https://github.com/Unnidentified/cutter.git
+cd cutter
 ./install.sh
-```
-
-For an editable development install:
-
-```bash
-CUTTER_EDITABLE=1 ./install.sh
 ```
 
 ## Usage
 
-Run `cutter` and follow the prompts:
-
-1. **Video URL or path**
-2. **Start** (e.g. `38:02`, `38-02`, `1:02:03`, or seconds)
-3. **End** (e.g. `38:36` or `+34`)
-4. **Subtitles** (`.srt` path, or leave blank for embedded English)
-5. **Voice isolation** (`1` Off, `2` BS-RoFormer, `3` MDX-Net Voc FT)
-
-Finished `.mp4` clips are written to `~/Desktop` by default.
-
-### Environment overrides
-
-- `CUTTER_HOME` — OCR helper and cached UVR models (default: `~/.local/share/cutter`)
-- `CUTTER_OUTPUT` — output directory (default: `~/Desktop`)
-- `CUTTER_FONT` — path to `.ttf`/`.otf` subtitle font
-
-## Development
-
+**Interactive:**
 ```bash
-~/.local/share/cutter/venv/bin/python -m pytest -q
+cutter
 ```
+
+**Direct CLI:**
+```bash
+# Cut 38:02 → 38:36 using embedded English subtitles (auto-OCR if PGS)
+cutter "https://example.com/movie.mkv" 38:02 38:36
+
+# Duration shorthand, BS-RoFormer voice isolation, Apple VideoToolbox H.264
+cutter "https://example.com/movie.mkv" 38:02 +34 --voice roformer --codec vt-h264
+
+# External .srt + custom output path
+cutter movie.mkv 12:10 12:45 -s subs.srt -o clip.mp4
+
+# List recent clips or re-run the last one with new options
+cutter --history
+cutter --redo --voice roformer --codec vt-hevc
+```
+
+## Options
+
+| Flag | Values | Default |
+| --- | --- | --- |
+| `-s, --subs` | `.srt` file path | Embedded English |
+| `-v, --voice` | `off`, `roformer` (MPS), `mdx` (CoreML) | `off` |
+| `-c, --codec` | `x264`, `vt-h264`, `vt-hevc` | `x264` |
+| `-o, --output` | Output `.mp4` path | `~/Desktop/<auto>.mp4` |
+| `--redo [N]` | Re-run Nth recent clip | `1` (latest) |
+| `--history` | Show recent runs | — |
+
+Environment overrides: `CUTTER_OUTPUT`, `CUTTER_FONT`, `CUTTER_HOME`.

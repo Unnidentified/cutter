@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="cutter logo">
+  <polygon
+    points="120,14 140,72 194,30 165,88 228,84 176,122 224,166 162,154 174,218 128,168 96,226 96,164 34,196 74,142 14,124 76,104 38,48 98,78"
+    fill="#FFFFFF"
+    stroke="#000000"
+    stroke-width="14"
+    stroke-linejoin="miter"
+    stroke-miterlimit="10"
+  />
+</svg>
