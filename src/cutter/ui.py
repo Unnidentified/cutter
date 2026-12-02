@@ -132,8 +132,31 @@ def plan_panel(console: Console, job: Job) -> None:
     grid.add_row("range", f"{fmt_clock(job.start)} → {fmt_clock(job.end)}  [dim]({job.duration:.0f}s)[/]")
     grid.add_row("subtitles", str(job.subs) if job.subs else "embedded English (OCR if PGS)")
     grid.add_row("voice", job.voice.name if job.voice else "original audio")
+    grid.add_row("codec", job.codec.label)
     grid.add_row("output", str(job.output))
     console.print(Panel(grid, title="Plan", title_align="left", border_style="dim"))
+
+
+def history_panel(console: Console, entries: list[dict], limit: int = 15) -> None:
+    if not entries:
+        console.print("[dim]No history recorded yet.[/]")
+        return
+    table = Table(show_header=True, header_style="bold cyan", box=None, pad_edge=False)
+    table.add_column("#", justify="right", style="cyan")
+    table.add_column("Range", style="bold")
+    table.add_column("Voice", style="dim")
+    table.add_column("Codec", style="dim")
+    table.add_column("Output")
+    for idx, entry in enumerate(entries[:limit], 1):
+        rng = f"{fmt_clock(entry['start'])}→{fmt_clock(entry['end'])}"
+        table.add_row(
+            str(idx),
+            rng,
+            entry.get("voice") or "off",
+            entry.get("codec") or "x264",
+            entry.get("output", ""),
+        )
+    console.print(Panel(table, title="Recent clips (use --redo N)", title_align="left", border_style="dim"))
 
 
 def result_panel(console: Console, job: Job, tracker: StageTracker, elapsed: float) -> None:
