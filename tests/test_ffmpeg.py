@@ -59,3 +59,18 @@ def test_mux_audio_keeps_video_stream(tmp_path):
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=880:duration=1", str(audio)], check=True)
     ffmpeg.mux_audio(video, audio, out)
     assert out.exists() and ffmpeg.probe_duration(out) == pytest.approx(1.0, abs=0.2)
+
+
+@needs_ffmpeg
+def test_fetch_clip_preserves_timestamps_and_returns_trim(tmp_path):
+    src, raw = tmp_path / "src.mkv", tmp_path / "raw.mkv"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=15:s=160x90:r=24",
+         "-f", "lavfi", "-i", "sine=duration=15", "-c:v", "libx264", "-g", "48", "-c:a", "aac", str(src)],
+        check=True,
+    )
+    trim = ffmpeg.fetch_clip(str(src), 8.0, 12.0, raw, preroll=3.0)
+    assert raw.exists()
+    assert trim >= 0.0
+    raw_start = ffmpeg.probe_start_time(raw)
+    assert raw_start is not None and raw_start + trim == pytest.approx(8.0, abs=0.1)

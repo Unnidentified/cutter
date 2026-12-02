@@ -46,13 +46,19 @@ def _speed_from(value: str) -> float | None:
         return None
 
 
-def run(args: list[str], *, total: float | None = None, on_progress: ProgressCallback | None = None) -> None:
+def run(
+    args: list[str],
+    *,
+    total: float | None = None,
+    origin: float = 0.0,
+    on_progress: ProgressCallback | None = None,
+) -> None:
     """Run ffmpeg with ``args`` (everything after the binary name)."""
     cmd = [
         "ffmpeg", "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
         "-nostats", "-progress", "pipe:1", *args,
     ]
-    seconds, speed = 0.0, None
+    seconds, speed = origin, None
     with tempfile.TemporaryFile("w+") as stderr:
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=stderr, stdin=subprocess.DEVNULL, text=True
@@ -66,57 +72,96 @@ def run(args: list[str], *, total: float | None = None, on_progress: ProgressCal
             elif key == "speed":
                 speed = _speed_from(value)
             elif key == "progress" and on_progress:
-                fraction = min(1.0, seconds / total) if total else 0.0
-                on_progress(FFmpegProgress(seconds, speed, fraction))
+                elapsed = max(0.0, seconds - origin)
+                fraction = min(1.0, elapsed / total) if total else 0.0
+                on_progress(FFmpegProgress(elapsed, speed, fraction))
         code = proc.wait()
         if code != 0:
             stderr.seek(0)
             tail = "\n".join(stderr.read().strip().splitlines()[-12:])
             raise FFmpegError(f"ffmpeg exited with status {code}\n{tail}")
     if on_progress:
-        on_progress(FFmpegProgress(total or seconds, speed, 1.0))
+        on_progress(FFmpegProgress(total or max(0.0, seconds - origin), speed, 1.0))
 
 
-def cut_clip(
-    source: str, start: float, duration: float, out: Path, on_progress: ProgressCallback | None = None
+def fetch_clip(
+    source: str,
+    start: float,
+    end: float,
+    out: Path,
+    *,
+    sub_stream: int | None = None,
+    preroll: float = 6.0,
+    on_progress: ProgressCallback | None = None,
+) -> float:
+    """Single-pass stream-copy slice of ``source`` into an MKV container.
+
+    Copies video, audio, and (optionally) one subtitle stream without re-encoding,
+    preserving original timestamps (``-copyts``) so the caller can compute the exact
+    local trim offset from :func:`probe_start_time`. Returns the local trim offset
+    corresponding to ``start``.
+    """
+    seek_to = max(0.0, start - preroll)
+    stop_at = end + 1.0
+    args = [
+        "-ss", f"{seek_to:.3f}", "-i", source, "-to", f"{stop_at:.3f}",
+        "-map", "0:v:0", "-map", "0:a:0?",
+    ]
+    if sub_stream is not None:
+        args += ["-map", f"0:{sub_stream}"]
+    args += ["-c", "copy", "-copyts", "-map_chapters", "-1", str(out)]
+    run(args, total=max(0.1, stop_at - seek_to), origin=seek_to, on_progress=on_progress)
+    raw_start = probe_start_time(out)
+    return max(0.0, start - raw_start) if raw_start is not None else max(0.0, start - seek_to)
+
+
+def extract_local_subtitles(
+    raw_mkv: Path,
+    trim: float,
+    duration: float,
+    out: Path,
+    *,
+    copy: bool,
+    on_progress: ProgressCallback | None = None,
 ) -> None:
-    """Re-encode ``[start, start+duration]`` of ``source`` (works on URLs via range requests)."""
-    run(
-        [
-            "-ss", f"{start:.3f}", "-i", source, "-t", f"{duration:.3f}",
-            "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-map_chapters", "-1",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
-            "-c:a", "aac", "-b:a", "192k", "-ac", "2", str(out),
-        ],
-        total=duration,
-        on_progress=on_progress,
-    )
-
-
-def extract_subtitle_stream(
-    source: str, start: float, duration: float, stream_index: int, out: Path,
-    *, copy: bool, on_progress: ProgressCallback | None = None,
-) -> None:
-    """Pull one subtitle stream for the clip range. ``copy`` keeps bitmaps (.sup) untouched."""
-    args = ["-ss", f"{start:.3f}", "-i", source, "-t", f"{duration:.3f}", "-map", f"0:{stream_index}"]
+    """Extract the copied subtitle stream (``0:s:0``) from the local slice."""
+    args = ["-ss", f"{trim:.3f}", "-i", str(raw_mkv), "-t", f"{duration:.3f}", "-map", "0:s:0"]
     if copy:
         args += ["-c:s", "copy"]
     run([*args, str(out)], total=duration, on_progress=on_progress)
 
 
-def extract_audio_wav(video: Path, out: Path, on_progress: ProgressCallback | None = None) -> None:
+def extract_audio_wav(
+    video: Path,
+    out: Path,
+    *,
+    trim: float = 0.0,
+    duration: float | None = None,
+    on_progress: ProgressCallback | None = None,
+) -> None:
     """Decode the audio of ``video`` to 48 kHz stereo PCM (the input UVR expects)."""
-    total = probe_duration(video)
-    run(
-        ["-i", str(video), "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out)],
-        total=total,
-        on_progress=on_progress,
-    )
+    total = duration if duration is not None else probe_duration(video)
+    args = ["-ss", f"{trim:.3f}", "-i", str(video)]
+    if duration is not None:
+        args += ["-t", f"{duration:.3f}"]
+    args += ["-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out)]
+    run(args, total=total, on_progress=on_progress)
 
 
 def probe_duration(path: Path) -> float | None:
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+        capture_output=True, text=True,
+    )
+    try:
+        return float(result.stdout.strip())
+    except ValueError:
+        return None
+
+
+def probe_start_time(path: Path) -> float | None:
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=start_time", "-of", "default=nw=1:nk=1", str(path)],
         capture_output=True, text=True,
     )
     try:

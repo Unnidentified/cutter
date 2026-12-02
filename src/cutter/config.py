@@ -16,6 +16,7 @@ from pathlib import Path
 DATA_DIR = Path(os.environ.get("CUTTER_HOME", Path.home() / ".local" / "share" / "cutter"))
 VISION_OCR = DATA_DIR / "vision_ocr"
 MODELS_DIR = DATA_DIR / "models"
+HISTORY_FILE = DATA_DIR / "history.jsonl"
 OUTPUT_DIR = Path(os.environ.get("CUTTER_OUTPUT", Path.home() / "Desktop"))
 
 _FONT_CANDIDATES = (
@@ -54,6 +55,7 @@ class VoiceModel:
     """A UVR model selectable in the voice-isolation menu."""
 
     key: str
+    slug: str
     filename: str
     name: str
     blurb: str
@@ -62,14 +64,43 @@ class VoiceModel:
 VOICE_MODELS: tuple[VoiceModel, ...] = (
     VoiceModel(
         "2",
+        "roformer",
         "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
         "BS-RoFormer",
         "best quality · Apple Silicon (MPS)",
     ),
     VoiceModel(
         "3",
+        "mdx",
         "UVR-MDX-NET-Voc_FT.onnx",
         "MDX-Net Voc FT",
         "fast · Apple CoreML",
     ),
 )
+
+
+def voice_by_slug(slug: str | None) -> VoiceModel | None:
+    if not slug or slug.lower() in ("off", "none", "1"):
+        return None
+    for model in VOICE_MODELS:
+        if slug.lower() in (model.slug, model.key):
+            return model
+    raise ValueError(f"Unknown voice model: {slug!r} (expected off, roformer, or mdx)")
+
+
+@dataclass(frozen=True)
+class VideoCodec:
+    """Video encoder preset for the final render."""
+
+    key: str
+    encoder: str
+    args: tuple[str, ...]
+    label: str
+
+
+VIDEO_CODECS: dict[str, VideoCodec] = {
+    "x264": VideoCodec("x264", "libx264", ("-preset", "fast", "-crf", "18"), "H.264 software (libx264 CRF 18)"),
+    "vt-h264": VideoCodec("vt-h264", "h264_videotoolbox", ("-q:v", "70", "-pix_fmt", "yuv420p"), "H.264 hardware (VideoToolbox)"),
+    "vt-hevc": VideoCodec("vt-hevc", "hevc_videotoolbox", ("-q:v", "70", "-tag:v", "hvc1", "-pix_fmt", "yuv420p"), "H.265/HEVC hardware (VideoToolbox)"),
+}
+DEFAULT_CODEC = "x264"

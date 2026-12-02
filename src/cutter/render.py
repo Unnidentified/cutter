@@ -1,4 +1,4 @@
-"""Burn styled subtitles into a clip.
+"""Burn styled subtitles into a clip in a single encode pass.
 
 Each cue is rendered once at ``supersample`` x the target size and downscaled with
 Lanczos (crisp, anti-aliased text), then composited with ffmpeg's ``overlay`` filter
@@ -7,14 +7,13 @@ and an ``enable=between(...)`` window.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from . import ffmpeg
-from .config import SubtitleStyle, find_font
+from .config import DEFAULT_CODEC, VIDEO_CODECS, SubtitleStyle, VideoCodec, find_font
 from .ffmpeg import ProgressCallback
 from .srt import Cue
 
@@ -48,21 +47,36 @@ def render_final(
     out: Path,
     workdir: Path,
     *,
+    trim: float = 0.0,
+    duration: float | None = None,
     audio: Path | None = None,
     style: SubtitleStyle = SubtitleStyle(),
+    codec: VideoCodec | None = None,
     on_progress: ProgressCallback | None = None,
 ) -> None:
-    """Write ``out``: ``raw`` + subtitles, with ``audio`` swapped in when given."""
+    """Single-step encode from ``raw`` at ``[trim, trim+duration]`` with subtitles and audio."""
+    enc = codec or VIDEO_CODECS[DEFAULT_CODEC]
+    total = duration if duration is not None else ffmpeg.probe_duration(raw)
+    v_args = ["-c:v", enc.encoder, *enc.args]
+    t_args = ["-t", f"{duration:.3f}"] if duration is not None else []
+
     if not cues:
+        inputs = ["-ss", f"{trim:.3f}", "-i", str(raw)]
         if audio:
-            ffmpeg.mux_audio(raw, audio, out, on_progress)
+            inputs += ["-i", str(audio)]
+            maps = ["-map", "0:v:0", "-map", "1:a:0"]
         else:
-            shutil.move(str(raw), out)
+            maps = ["-map", "0:v:0", "-map", "0:a:0?"]
+        ffmpeg.run(
+            [*inputs, *t_args, *maps, *v_args, "-c:a", "aac", "-b:a", "192k", "-ac", "2", str(out)],
+            total=total,
+            on_progress=on_progress,
+        )
         return
 
     video_w, video_h = _video_size(raw)
     font_path = find_font()
-    inputs = ["-i", str(raw)]
+    inputs = ["-ss", f"{trim:.3f}", "-i", str(raw)]
     graph: list[str] = []
     previous = "[0:v]"
     for i, cue in enumerate(cues):
@@ -80,17 +94,17 @@ def render_final(
 
     if audio:
         inputs += ["-i", str(audio)]
-        audio_args = ["-map", f"{len(cues) + 1}:a:0", "-c:a", "aac", "-b:a", "192k"]
+        audio_map = ["-map", f"{len(cues) + 1}:a:0"]
     else:
-        audio_args = ["-map", "0:a?", "-c:a", "copy"]
+        audio_map = ["-map", "0:a:0?"]
 
     ffmpeg.run(
         [
-            *inputs, "-filter_complex", ";".join(graph),
-            "-map", "[vout]", *audio_args,
-            "-c:v", "libx264", "-preset", "fast", "-crf", "18", str(out),
+            *inputs, *t_args, "-filter_complex", ";".join(graph),
+            "-map", "[vout]", *audio_map,
+            *v_args, "-c:a", "aac", "-b:a", "192k", "-ac", "2", str(out),
         ],
-        total=ffmpeg.probe_duration(raw),
+        total=total,
         on_progress=on_progress,
     )
 

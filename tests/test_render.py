@@ -49,3 +49,20 @@ def test_render_final_burns_cue(tmp_path):
     )
     render.render_final(raw, [Cue(0.0, 1.5, "Hi there")], out, tmp_path)
     assert out.exists() and out.stat().st_size > 0
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_render_final_with_videotoolbox(tmp_path):
+    from cutter.config import VIDEO_CODECS
+
+    encoders = subprocess.check_output(["ffmpeg", "-hide_banner", "-encoders"], text=True)
+    if "h264_videotoolbox" not in encoders:
+        pytest.skip("h264_videotoolbox not available")
+    raw, out = tmp_path / "raw.mp4", tmp_path / "out.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=2:r=24",
+         "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", str(raw)],
+        check=True,
+    )
+    render.render_final(raw, [], out, tmp_path, duration=1.5, codec=VIDEO_CODECS["vt-h264"])
+    assert out.exists() and out.stat().st_size > 0
