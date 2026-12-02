@@ -1,5 +1,5 @@
 <h1 align="left">
-  <img src="assets/logo.svg" alt="cutter logo" width="88" align="absmiddle" />
+  <img src="assets/logo.svg" alt="cutter logo" width="105" align="absmiddle" />
   &nbsp;cutter
 </h1>
 
