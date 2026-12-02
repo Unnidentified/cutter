@@ -13,6 +13,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.diff.outputs.source }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Diff against base
+        id: diff
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="origin/${{ github.base_ref }}...HEAD"
+          elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+            range="HEAD~1...HEAD"
+          else
+            range=""
+          fi
+
+          if [ -z "$range" ]; then
+            files="$(git ls-files)"
+          else
+            files="$(git diff --name-only "$range")"
+          fi
+
+          echo "Changed files:"
+          echo "$files"
+
+          if grep -qE '^(src/|swift/|tests/|pyproject\.toml$|install\.sh$|uninstall\.sh$)' <<< "$files"; then
+            echo "source=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "source=false" >> "$GITHUB_OUTPUT"
+          fi
+
   checks:
     name: Static checks
     runs-on: ubuntu-latest
@@ -232,6 +270,8 @@ jobs:
 
   test-linux:
     name: Tests (Linux)
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -254,6 +294,8 @@ jobs:
 
   test-macos:
     name: Tests & Swift OCR (macOS)
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout
