@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a bug in cutter CLI, subtitles, or UVR voice isolation
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Please check [docs/troubleshooting.md](https://github.com/Unnidentified/cutter/blob/main/docs/troubleshooting.md) first.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `cutter "..." 38:02 +34 --voice roformer`
+        2. Observe progress bars / output
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: cutter version
+      description: Output of `python -c "import cutter; print(cutter.__version__)"`
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and ffmpeg version
+      placeholder: "macOS 26.x (Apple Silicon), ffmpeg 9.x"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output
+      description: Paste any error panel or traceback (redact private URLs if needed).
+      render: bash

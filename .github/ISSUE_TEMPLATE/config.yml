@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability
+    url: https://github.com/Unnidentified/cutter/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.
+  - name: Troubleshooting
+    url: https://github.com/Unnidentified/cutter/blob/main/docs/troubleshooting.md
+    about: Common fixes for missing OCR helper, fonts, UVR models, and expired URLs.

@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest an enhancement or new capability for cutter
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature summary
+      description: Describe what you would like to add and the problem it solves.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - CLI / Progress UI
+        - Cutting / VideoToolbox encoding
+        - Subtitles / PGS OCR
+        - UVR voice isolation
+        - Install / Packaging
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives or context
+      description: Any workarounds, sample commands, or design notes.

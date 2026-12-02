@@ -25,9 +25,9 @@ fi
 
 echo "→ installing cutter + UVR extra"
 if [ "${CUTTER_EDITABLE:-0}" = "1" ]; then
-  uv pip install --python "$data/venv/bin/python" --reinstall-package cutter -e "$repo[uvr]"
+  uv pip install --python "$data/venv/bin/python" --reinstall-package cutter -e "${repo}[uvr]"
 else
-  uv pip install --python "$data/venv/bin/python" --reinstall-package cutter "$repo[uvr]"
+  uv pip install --python "$data/venv/bin/python" --reinstall-package cutter "${repo}[uvr]"
 fi
 
 if command -v swiftc >/dev/null 2>&1; then
