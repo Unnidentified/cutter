@@ -1,0 +1,281 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PR title follows the commit convention
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys
+
+          title = os.environ['PR_TITLE']
+          types = ('feat', 'fix', 'docs', 'chore', 'ci', 'refactor')
+
+          bad = []
+          if re.search(r'\(#[0-9]+\)$', title):
+              bad.append('the title must not end with a pull request reference; GitHub appends it on squash merge')
+          match = re.fullmatch(r'([a-z]+): (.+)', title)
+          if not match:
+              bad.append('the title must read "type: description"')
+          else:
+              kind, description = match.groups()
+              if kind not in types:
+                  bad.append('type "' + kind + '" is not one of ' + ', '.join(types))
+              if description.endswith('.'):
+                  bad.append('the description must not end with a period')
+          for char, name in (('\u2013', 'en dash'), ('\u2014', 'em dash')):
+              if char in title:
+                  bad.append('the title contains an ' + name)
+
+          for problem in bad:
+              print('::error::' + problem)
+          if bad:
+              sys.exit(1)
+          print('PR title ok: ' + title)
+          PY
+
+      - name: Shell syntax and shellcheck
+        run: |
+          set -euo pipefail
+
+          shell_files() {
+            git ls-files | while IFS= read -r f; do
+              case "$f" in
+                *.sh) echo "$f"; continue ;;
+              esac
+              if head -n 1 "$f" 2>/dev/null | grep -qE '^#!.*(bash|/sh)([[:space:]]|$)'; then
+                echo "$f"
+              fi
+            done
+          }
+
+          fail=0
+          count=0
+          while IFS= read -r f; do
+            count=$((count + 1))
+            if ! bash -n "$f"; then
+              echo "::error file=$f::bash syntax error"
+              fail=1
+            fi
+          done < <(shell_files)
+          echo "bash -n: checked $count shell files."
+
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            echo "::notice::shellcheck is not on this runner, skipping the lint pass"
+            exit $fail
+          fi
+
+          while IFS= read -r f; do
+            if ! shellcheck "$f"; then
+              echo "::error file=$f::shellcheck findings"
+              fail=1
+            fi
+          done < <(shell_files)
+          echo "shellcheck: checked $count shell files."
+
+          exit $fail
+
+      - name: No em dashes or en dashes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess, sys
+
+          banned = {'\u2013': 'en dash', '\u2014': 'em dash'}
+          files = subprocess.run(['git', 'ls-files', '-z'], capture_output=True, check=True).stdout.split(b'\0')
+          bad = 0
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode('utf-8')
+              data = open(path, 'rb').read()
+              if b'\0' in data:
+                  continue
+              text = data.decode('utf-8', errors='replace')
+              for number, line in enumerate(text.split('\n'), 1):
+                  for char, name in banned.items():
+                      if char in line:
+                          print(f'::error file={path},line={number}::{name} in a tracked file')
+                          bad += 1
+          if bad:
+              print(str(bad) + ' banned dash(es). Use a comma, a colon or parentheses.')
+              sys.exit(1)
+          print('No em dashes or en dashes in tracked files.')
+          PY
+
+      - name: No emoji
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess, sys
+
+          ranges = [
+              (0x1F000, 0x1FAFF, 'emoji'),
+              (0x2600, 0x26FF, 'miscellaneous symbol'),
+              (0x2B00, 0x2BFF, 'symbol'),
+              (0xFE0F, 0xFE0F, 'emoji presentation selector'),
+          ]
+          files = subprocess.run(['git', 'ls-files', '-z'], capture_output=True, check=True).stdout.split(b'\0')
+          bad = 0
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode('utf-8')
+              data = open(path, 'rb').read()
+              if b'\0' in data:
+                  continue
+              text = data.decode('utf-8', errors='replace')
+              for number, line in enumerate(text.split('\n'), 1):
+                  for char in line:
+                      point = ord(char)
+                      for low, high, name in ranges:
+                          if low <= point <= high:
+                              print(f'::error file={path},line={number}::{name} U+{point:04X} in a tracked file')
+                              bad += 1
+                              break
+          if bad:
+              print(str(bad) + ' emoji code point(s).')
+              sys.exit(1)
+          print('No emoji in tracked files.')
+          PY
+
+      - name: Package version matches pyproject.toml
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re, tomllib
+
+          pyproject = tomllib.load(open('pyproject.toml', 'rb'))['project']['version']
+          init = open('src/cutter/__init__.py', encoding='utf-8').read()
+          match = re.search(r'^__version__\s*=\s*"([^"]+)"', init, re.M)
+          assert match, '__version__ missing from src/cutter/__init__.py'
+          assert match.group(1) == pyproject, f'version mismatch: pyproject={pyproject} vs __init__={match.group(1)}'
+          print('version ok:', pyproject)
+          PY
+
+      - name: Workflow YAML parses
+        run: |
+          set -euo pipefail
+          for f in .github/workflows/*.yml; do
+            ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$f"
+            echo "ok: $f"
+          done
+
+      - name: Docs links and anchors
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          files = ['README.md', 'CONTRIBUTING.md', 'SECURITY.md']
+          if os.path.isdir('docs'):
+              files += [os.path.join('docs', f) for f in sorted(os.listdir('docs')) if f.endswith('.md')]
+          files = [f for f in files if os.path.exists(f)]
+
+          def slug(heading):
+              s = heading.strip().lower()
+              s = re.sub(r'[^\w\s-]', '', s)
+              return re.sub(r'\s+', '-', s)
+
+          headings = {}
+          for f in files:
+              text = open(f, encoding='utf-8').read()
+              headings[f] = {slug(m.group(1)) for m in re.finditer(r'^#{1,6}\s+(.+)$', text, re.M)}
+
+          bad = []
+          for f in files:
+              text = open(f, encoding='utf-8').read()
+              for m in re.finditer(r'\]\(([^)\s]+)\)', text):
+                  target = m.group(1)
+                  if target.startswith(('http://', 'https://', 'mailto:')):
+                      continue
+
+                  path, _, frag = target.partition('#')
+                  if path:
+                      resolved = os.path.normpath(os.path.join(os.path.dirname(f), path))
+                      if not os.path.exists(resolved):
+                          bad.append(f'{f}: missing file for {target}')
+                          continue
+                  else:
+                      resolved = f
+
+                  if frag and resolved in headings and frag not in headings[resolved]:
+                      bad.append(f'{f}: no heading #{frag} in {resolved}')
+
+          if bad:
+              for b in bad:
+                  print(f'::error::{b}')
+              sys.exit(1)
+
+          print(f'All links and anchors resolve across {len(files)} files.')
+          PY
+
+  test-linux:
+    name: Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install package and run pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pytest -q
+          cutter --help >/dev/null
+
+  test-macos:
+    name: Tests & Swift OCR (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: brew install ffmpeg
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Compile Vision OCR helper
+        run: |
+          mkdir -p "$HOME/.local/share/cutter"
+          swiftc -O swift/vision_ocr.swift -o "$HOME/.local/share/cutter/vision_ocr"
+          test -x "$HOME/.local/share/cutter/vision_ocr"
+
+      - name: Install package and run pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pytest -q
+          cutter --help >/dev/null
