@@ -1,10 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="cutter logo">
-  <polygon
-    points="120,14 140,72 194,30 165,88 228,84 176,122 224,166 162,154 174,218 128,168 96,226 96,164 34,196 74,142 14,124 76,104 38,48 98,78"
-    fill="#FFFFFF"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-label="cutter logo">
+  <defs>
+    <!-- Asymmetric 10-spike jagged burst, centered near (154, 158) with generous margin for miter tips -->
+    <polygon
+      id="burst"
+      points="136,44 166,108 242,36 196,118 278,106 208,154 268,200 194,186 226,262 162,202 132,276 124,198 62,244 102,178 38,162 104,138 66,86 124,116"
+    />
+    <clipPath id="burst-clip">
+      <use href="#burst" />
+    </clipPath>
+  </defs>
+
+  <!-- Subtle, sharp offset cast shadow -->
+  <use
+    href="#burst"
+    transform="translate(13, 15)"
+    fill="#000000"
+    opacity="0.18"
+  />
+  <!-- Crisp 3D black extrusion edge -->
+  <use
+    href="#burst"
+    transform="translate(5, 6)"
+    fill="#000000"
+  />
+
+  <!-- Pure white base -->
+  <use href="#burst" fill="#FFFFFF" />
+
+  <!-- Subtle, sharp origami-style interior shadow facets (light from top-left) -->
+  <g clip-path="url(#burst-clip)">
+    <!-- Each facet runs cleanly from the center (152,154) to a spike tip and its shadow-side valley -->
+    <polygon points="152,154 136,44 166,108" fill="#F0F0F0" />
+    <polygon points="152,154 242,36 196,118" fill="#E8E8E8" />
+    <polygon points="152,154 278,106 208,154" fill="#DFDFDF" />
+    <polygon points="152,154 268,200 194,186" fill="#D4D4D4" />
+    <polygon points="152,154 226,262 162,202" fill="#CECECE" />
+    <polygon points="152,154 132,276 124,198" fill="#DCDCDC" />
+    <polygon points="152,154 62,244 102,178" fill="#E6E6E6" />
+    <polygon points="152,154 38,162 104,138" fill="#F2F2F2" />
+  </g>
+
+  <!-- Thick, razor-sharp black border -->
+  <use
+    href="#burst"
+    fill="none"
     stroke="#000000"
     stroke-width="14"
     stroke-linejoin="miter"
-    stroke-miterlimit="10"
+    stroke-miterlimit="16"
   />
 </svg>
