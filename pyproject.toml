@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cutter"
+version = "0.1.0"
+description = "Cut a clip from a remote or local video, burn in styled subtitles (OCR'd from PGS) and optionally isolate the voice with UVR."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pillow>=10.0",
+    "rich>=13.7",
+]
+
+[project.optional-dependencies]
+uvr = ["audio-separator[cpu]>=0.30"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+cutter = "cutter.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cutter"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
